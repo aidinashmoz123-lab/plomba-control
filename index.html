@@ -1,1 +1,263 @@
 
+
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <title>PLomba Control</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;background:#f2f5f9;color:#172033;font-family:Arial,sans-serif}
+    header{background:#101827;color:white;padding:22px 18px}
+    header h1{margin:0;font-size:24px}
+    header p{margin:7px 0 0;color:#b9c5d6;font-size:13px}
+    main{max-width:900px;margin:auto;padding:16px}
+    .panel{background:white;border-radius:14px;padding:16px;margin-bottom:14px;box-shadow:0 2px 10px #1522380d}
+    h2{font-size:18px;margin:0 0 14px}
+    input,button{font:inherit}
+    input{width:100%;padding:13px;border:1px solid #d7deea;border-radius:9px;margin:6px 0 12px;background:white}
+    button{border:0;border-radius:9px;padding:12px 16px;background:#1769d2;color:white;font-weight:bold;cursor:pointer}
+    button.secondary{background:#e8eef7;color:#20334f}
+    button.danger{background:#b52d3b}
+    button:disabled{opacity:.5}
+    .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+    .stat{background:#f1f5fb;border-radius:11px;padding:14px}
+    .stat strong{display:block;font-size:25px;margin-bottom:5px}
+    .stat span{font-size:12px;color:#66758b}
+    .actions{display:flex;gap:8px;flex-wrap:wrap}
+    .door{border:1px solid #e0e6ef;border-radius:10px;padding:13px;margin-top:9px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+    .door small{display:block;color:#68778c;margin-top:5px}
+    .door button{padding:9px 12px;white-space:nowrap}
+    .missing{color:#b52d3b;font-weight:bold}
+    .ok{color:#16804b;font-weight:bold}
+    .muted{color:#718096;font-size:13px}
+    .hidden{display:none!important}
+    .error{color:#b52d3b;white-space:pre-wrap;font-size:13px}
+    .success{color:#16804b;font-size:13px}
+    label{font-size:13px;font-weight:bold}
+    #app{display:none}
+    footer{text-align:center;color:#8390a3;font-size:12px;padding:12px}
+    @media(max-width:520px){.grid{grid-template-columns:1fr 1fr}.door{align-items:flex-start}.door button{font-size:12px}}
+    @media print{header,.no-print,#login{display:none!important}body{background:white}.panel{box-shadow:none;border:1px solid #ddd}}
+  </style>
+</head>
+<body>
+<header>
+  <h1>🛡️ PLomba Control</h1>
+  <p>מערכת בקרת פלומבות א.א.</p>
+</header>
+
+<main>
+  <section id="login" class="panel">
+    <h2>כניסה למערכת</h2>
+    <label>דוא״ל</label>
+    <input id="email" type="email" placeholder="כתובת הדוא״ל שלך" autocomplete="username">
+    <label>סיסמה</label>
+    <input id="password" type="password" placeholder="הסיסמה שלך" autocomplete="current-password">
+    <button id="loginBtn" onclick="signIn()">התחברות</button>
+    <p id="loginMessage" class="error"></p>
+    <p class="muted">יש להתחבר עם משתמש שנוצר מראש במערכת Supabase.</p>
+  </section>
+
+  <section id="app">
+    <div class="panel">
+      <div class="actions" style="justify-content:space-between;align-items:center">
+        <div>
+          <strong>שלום, משתמש מחובר</strong>
+          <div id="userEmail" class="muted"></div>
+        </div>
+        <button class="secondary no-print" onclick="signOut()">יציאה</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>תמונת מצב</h2>
+      <div class="grid">
+        <div class="stat"><strong id="totalDoors">—</strong><span>סה״כ דלתות</span></div>
+        <div class="stat"><strong id="withSeal">—</strong><span>עם פלומבה</span></div>
+        <div class="stat"><strong id="withoutSeal">—</strong><span>ללא פלומבה</span></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>חיפוש דלת</h2>
+      <input id="search" placeholder="חיפוש לפי מספר דלת או פלומבה..." oninput="renderDoors()">
+      <div class="actions no-print">
+        <button class="secondary" onclick="loadDoors()">רענון נתונים</button>
+        <button class="secondary" onclick="window.print()">הדפסת דוח</button>
+        <button class="secondary" onclick="exportCSV()">ייצוא Excel (CSV)</button>
+      </div>
+      <div id="doorList"></div>
+    </div>
+
+    <div class="panel" id="replacePanel">
+      <h2>החלפת פלומבה</h2>
+      <p class="muted">בחר דלת מהרשימה כדי להתחיל.</p>
+      <label>מספר דלת</label>
+      <input id="doorNumber" type="number" placeholder="לדוגמה: 215">
+      <label>מספר פלומבה חדש</label>
+      <input id="newSeal" type="text" placeholder="סרוק או הקלד מספר פלומבה">
+      <label>הערות</label>
+      <input id="notes" type="text" placeholder="הערות (לא חובה)">
+      <button id="saveBtn" onclick="replaceSeal()">שמירת החלפה</button>
+      <p id="replaceMessage"></p>
+    </div>
+
+    <div class="panel">
+      <h2>היסטוריית החלפות</h2>
+      <button class="secondary no-print" onclick="loadHistory()">רענון היסטוריה</button>
+      <div id="historyList" class="muted" style="margin-top:12px">טוען...</div>
+    </div>
+  </section>
+</main>
+<footer>PLomba Control · מערכת בקרת פלומבות א.א.</footer>
+
+<script>
+const SUPABASE_URL = "https://vrlerzrwygupylnwsbqp.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_52Fux6qlKgRkXQtOXtIokQ_aQOSUCii";
+
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+let doors = [];
+
+async function signIn(){
+  const email = document.getElementById("email").value.trim();
+  const password = document.getElementById("password").value;
+  const msg = document.getElementById("loginMessage");
+  msg.textContent = "";
+  if(!email || !password){msg.textContent="יש למלא דוא״ל וסיסמה.";return;}
+  document.getElementById("loginBtn").disabled = true;
+  const {error} = await db.auth.signInWithPassword({email,password});
+  document.getElementById("loginBtn").disabled = false;
+  if(error){msg.textContent="ההתחברות נכשלה: "+error.message;return;}
+  await showApp();
+}
+
+async function signOut(){
+  await db.auth.signOut();
+  document.getElementById("app").style.display="none";
+  document.getElementById("login").style.display="block";
+}
+
+async function showApp(){
+  const {data:{user}} = await db.auth.getUser();
+  if(!user)return;
+  document.getElementById("login").style.display="none";
+  document.getElementById("app").style.display="block";
+  document.getElementById("userEmail").textContent=user.email || "";
+  await loadDoors();
+  await loadHistory();
+}
+
+async function loadDoors(){
+  const list = document.getElementById("doorList");
+  list.textContent="טוען דלתות...";
+  const {data,error} = await db.from("doors")
+    .select("door_number,current_seal_number,notes")
+    .order("door_number",{ascending:true});
+  if(error){list.textContent="שגיאה בטעינת הדלתות: "+error.message;return;}
+  doors = data || [];
+  const withSeal = doors.filter(d=>d.current_seal_number !== null && d.current_seal_number !== "").length;
+  document.getElementById("totalDoors").textContent=doors.length;
+  document.getElementById("withSeal").textContent=withSeal;
+  document.getElementById("withoutSeal").textContent=doors.length-withSeal;
+  renderDoors();
+}
+
+function renderDoors(){
+  const q=document.getElementById("search").value.trim().toLowerCase();
+  const filtered=doors.filter(d=>
+    String(d.door_number).toLowerCase().includes(q) ||
+    String(d.current_seal_number || "").toLowerCase().includes(q)
+  );
+  const list=document.getElementById("doorList");
+  if(!filtered.length){list.innerHTML='<p class="muted">לא נמצאו דלתות מתאימות.</p>';return;}
+  list.innerHTML=filtered.map(d=>{
+    const seal=d.current_seal_number;
+    const status=seal ? '<span class="ok">פלומבה: '+escapeHTML(seal)+'</span>' : '<span class="missing">ללא פלומבה</span>';
+    return `<div class="door">
+      <div><strong>דלת ${escapeHTML(d.door_number)}</strong><small>${status}</small>
+      ${d.notes?'<small>'+escapeHTML(d.notes)+'</small>':''}</div>
+      <button onclick="chooseDoor('${escapeHTML(d.door_number)}')">בחירה</button>
+    </div>`;
+  }).join("");
+}
+
+function chooseDoor(number){
+  document.getElementById("doorNumber").value=number;
+  document.getElementById("newSeal").focus();
+  document.getElementById("replacePanel").scrollIntoView({behavior:"smooth"});
+}
+
+async function replaceSeal(){
+  const doorNumber=Number(document.getElementById("doorNumber").value);
+  const newSeal=document.getElementById("newSeal").value.trim();
+  const notes=document.getElementById("notes").value.trim();
+  const msg=document.getElementById("replaceMessage");
+  const btn=document.getElementById("saveBtn");
+  msg.className="error";msg.textContent="";
+  if(!Number.isInteger(doorNumber) || !newSeal){msg.textContent="יש להזין מספר דלת ומספר פלומבה חדש.";return;}
+  if(!confirm("לאשר החלפת פלומבה בדלת "+doorNumber+" למספר "+newSeal+"?"))return;
+  btn.disabled=true;
+  const {error}=await db.rpc("replace_door_seal",{
+    p_door_number:doorNumber,
+    p_new_seal_number:newSeal,
+    p_notes:notes || null
+  });
+  btn.disabled=false;
+  if(error){msg.textContent="ההחלפה לא נשמרה: "+error.message;return;}
+  msg.className="success";
+  msg.textContent="ההחלפה נשמרה בהצלחה וההיסטוריה עודכנה.";
+  document.getElementById("newSeal").value="";
+  document.getElementById("notes").value="";
+  await loadDoors();
+  await loadHistory();
+}
+
+async function loadHistory(){
+  const box=document.getElementById("historyList");
+  box.textContent="טוען היסטוריה...";
+  const {data,error}=await db.from("seal_history")
+    .select("*").order("changed_at",{ascending:false}).limit(100);
+  if(error){box.textContent="שגיאה בטעינת ההיסטוריה: "+error.message;return;}
+  if(!data || !data.length){box.textContent="עדיין אין רישומי החלפה.";return;}
+  box.innerHTML=data.map(h=>`
+    <div class="door" style="display:block">
+      <strong>דלת ${escapeHTML(h.door_number)}</strong>
+      <small>קודם: ${escapeHTML(h.old_seal_number || "ללא")} → חדש: ${escapeHTML(h.new_seal_number || "")}</small>
+      <small>${h.changed_at?new Date(h.changed_at).toLocaleString("he-IL"):""}</small>
+      <small>עובד: ${escapeHTML(h.changed_by || "—")}</small>
+      ${h.notes?'<small>הערות: '+escapeHTML(h.notes)+'</small>':''}
+    </div>`).join("");
+}
+
+function exportCSV(){
+  if(!doors.length){alert("אין נתונים לייצוא.");return;}
+  const rows=[["מספר דלת","מספר פלומבה","הערות"]];
+  doors.forEach(d=>rows.push([d.door_number,d.current_seal_number||"",d.notes||""]));
+  const csv="\uFEFF"+rows.map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");
+  const blob=new Blob([csv],{type:"text/csv;charset=utf-8;"});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement("a");
+  a.href=url;a.download="PLomba-Control-doors.csv";a.click();
+  URL.revokeObjectURL(url);
+}
+
+function escapeHTML(value){
+  return String(value??"").replace(/[&<>"']/g,c=>({
+    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+  }[c]));
+}
+
+db.auth.onAuthStateChange((event,session)=>{
+  if(session && event==="SIGNED_IN") showApp();
+});
+(async()=>{
+  const {data:{session}}=await db.auth.getSession();
+  if(session) await showApp();
+})();
+</script>
+</body>
+</html>
